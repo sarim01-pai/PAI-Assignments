@@ -1,75 +1,44 @@
+import numpy as np
 
-allPosts = [
-    {'id': 1, 'text': 'I LOVE the new #GuIPhone! Battery life is amazing.'},
-    {'id': 2, 'text': 'My #GuIPhone is a total disaster. The screen is already broken!'},
-    {'id': 3, 'text': 'Worst customer service ever from @GuIPhoneSupport. Avoid this.'},
-    {'id': 4, 'text': 'The @GuIPhoneSupport team was helpful and resolved my issue. Great service!'},
-]
+filename = "sensor_data.csv"  # Input CSV file name
 
-PUNCTUATION_CHARS = '!"#$%&\'()*+,-./:;<=>?@[\\]^_`{|}~'
-STOPWORDS_SET = {'i', 'me', 'my', 'a', 'an', 'the', 'is', 'am', 'was', 'and', 
-                 'but', 'if', 'or', 'to', 'of', 'at', 'by', 'for', 'with', 'this', 'that'}
-POSITIVE_WORDS_SET = {'love', 'amazing', 'great', 'helpful', 'resolved'}
-NEGATIVE_WORDS_SET = {'disaster', 'broken', 'worst', 'avoid', 'bad'}
+data_list = []
+with open(filename, 'r') as file:
+    for line in file:
+        values = line.strip().split(',')
+        data_list.append(values)
 
+sensor_data = np.array(data_list,dtype=float)
 
-def preprocessText(text, punctuationList, stopwordsSet):
-    text = text.lower()
+sensor_data[sensor_data == -999] = np.nan
 
-    for char in punctuationList:
-        text = text.replace(char, " ")
+sensor_data[(sensor_data < 0) | (sensor_data > 100)] = np.nan
 
-    words = text.split()
+mean_per_sensor = np.nanmean(sensor_data, axis=0)
 
-    filtered_words = [word for word in words if word not in stopwordsSet]
+median_per_hour = np.nanmedian(sensor_data, axis=1)
 
-    return filtered_words
+invalid_counts = np.sum(np.isnan(sensor_data), axis=0)
+worst_sensor_index = np.argmax(invalid_counts)
 
+print("\n===== DATA ANALYSIS RESULTS =====")
+print("\nAverage moisture for each sensor (column-wise):")
+print(mean_per_sensor)
 
-def analyzePosts(postsList, punctuation, stopwords, positive, negative):
-    processedPosts = []
+print("\nMedian moisture for each hour (row-wise):")
+print(median_per_hour)
 
-    for post in postsList:
-        cleaned = preprocessText(post['text'], punctuation, stopwords)
+print(f"\nSensor with the highest number of invalid readings: Column {worst_sensor_index}")
+X_min = np.nanmin(sensor_data)
+X_max = np.nanmax(sensor_data)
 
-        score = 0
-        for word in cleaned:
-            if word in positive:
-                score += 1
-            elif word in negative:
-                score -= 1
-
-        processedPosts.append({
-            'id': post['id'],
-            'text': post['text'],
-            'processedText': cleaned,
-            'score': score
-        })
-
-    return processedPosts
+if X_max != X_min:
+    sensor_data_normalized = (sensor_data - X_min) / (X_max - X_min)
+else:
+    sensor_data_normalized = np.zeros_like(sensor_data)
 
 
-def getFlaggedPosts(scoredPosts, sentimentThreshold=-1):
-    return [post for post in scoredPosts if post['score'] <= sentimentThreshold]
+output_file = "sensor_data_normalized.csv"
+np.savetxt(output_file, sensor_data_normalized, delimiter=',', fmt='%.4f')
 
-
-def findNegativeTopics(flaggedPosts):
-    topicCounts = {}
-
-    for post in flaggedPosts:
-        words = post['text'].split()
-        for word in words:
-            if word.startswith('#') or word.startswith('@'):
-                topicCounts[word] = topicCounts.get(word, 0) + 1
-
-    return topicCounts
-
-
-scored = analyzePosts(allPosts, PUNCTUATION_CHARS, STOPWORDS_SET, POSITIVE_WORDS_SET, NEGATIVE_WORDS_SET)
-flagged = getFlaggedPosts(scored, sentimentThreshold=-1)
-topics = findNegativeTopics(flagged)
-
-
-print("Processed Posts:\n", scored, "\n")
-print("Flagged Negative Posts:\n", flagged, "\n")
-print("Trending Negative Topics:\n", topics)
+print(f"\nCleaned and normalized data saved as '{output_file}' successfully.")
